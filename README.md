@@ -1,6 +1,12 @@
-# Math Demo Studio - Interactive Coordinate Geometry
+# Math Demo Studio v2.0 - Interactive Coordinate Geometry
 
 A web-based educational tool for Grade 9 students to learn about coordinate geometry, slope, intercepts, and linear equations.
+
+## 🚀 **Version 2.0 Updates**
+- **New Sidebar Layout**: Controls moved to left panel for better laptop UX
+- **Updated Credentials**: Login with username `admin2` and password `Abc123`
+- **Enhanced UI**: Optimized for laptop screens with Chrome browser
+- **Improved Layout**: No more scrolling - everything accessible in one view
 
 ## Features
 

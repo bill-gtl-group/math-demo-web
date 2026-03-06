@@ -8,7 +8,7 @@ let dragStart = null;
 
 // Canvas dimensions and scaling
 const CANVAS_WIDTH = 800;
-const CANVAS_HEIGHT = 500;
+const CANVAS_HEIGHT = 600;
 const SCALE = 30; // pixels per unit
 const ORIGIN_X = CANVAS_WIDTH / 2;
 const ORIGIN_Y = CANVAS_HEIGHT / 2;
@@ -35,12 +35,12 @@ function initLogin() {
         const password = passwordInput.value.trim();
 
         // Simple hardcoded credentials (for demo purposes)
-        if (username === 'student' && password === 'math123') {
+        if (username === 'admin2' && password === 'Abc123') {
             // Store login status (in a real app, this would be a session/token)
             localStorage.setItem('loggedIn', 'true');
             window.location.href = 'app.html';
         } else {
-            errorMessage.textContent = 'Invalid username or password. Try: student / math123';
+            errorMessage.textContent = 'Invalid username or password. Try: admin2 / Abc123';
         }
     });
 

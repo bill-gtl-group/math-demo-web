@@ -13,6 +13,9 @@ class MathDemoStudio:
         self.origin_x = self.canvas_width // 2
         self.origin_y = self.canvas_height // 2
 
+        # Scale (pixels per unit)
+        self.scale = 10  # Default scale
+
         # Points for line drawing
         self.points = []
         self.point_ids = []
@@ -70,6 +73,10 @@ class MathDemoStudio:
         self.x_intercept_label = tk.Label(results_frame, text="N/A", fg="blue")
         self.x_intercept_label.grid(row=2, column=1, sticky="w")
 
+        tk.Label(results_frame, text="Distance:").grid(row=3, column=0, sticky="w")
+        self.distance_label = tk.Label(results_frame, text="N/A", fg="blue")
+        self.distance_label.grid(row=3, column=1, sticky="w")
+
         # Manual input frame
         input_frame = tk.Frame(self.root)
         input_frame.pack(side=tk.TOP, fill=tk.X, padx=10, pady=5)
@@ -83,6 +90,13 @@ class MathDemoStudio:
         self.point2_entry.grid(row=1, column=1)
 
         tk.Button(input_frame, text="Draw Line", command=self.draw_line_from_input).grid(row=0, column=2, rowspan=2, padx=5)
+
+        # Scale control
+        tk.Label(input_frame, text="Scale (10-50):").grid(row=0, column=3, padx=(20, 5))
+        self.scale_entry = tk.Entry(input_frame, width=5)
+        self.scale_entry.grid(row=0, column=4)
+        self.scale_entry.insert(0, str(self.scale))
+        tk.Button(input_frame, text="Set Scale", command=self.set_scale).grid(row=0, column=5, padx=5)
 
         # Equation input frame
         equation_frame = tk.Frame(self.root)
@@ -227,6 +241,19 @@ class MathDemoStudio:
 
             # Don't clear canvas - preserve existing content
             self.points = [p1, p2]
+            # Clear existing point IDs and recreate them
+            for point_id, text_id in self.point_ids:
+                self.canvas.delete(point_id)
+                self.canvas.delete(text_id)
+            self.point_ids = []
+            # Add new point IDs
+            for i, point in enumerate(self.points):
+                x, y = point
+                canvas_x = self.origin_x + x * 30
+                canvas_y = self.origin_y - y * 30
+                point_id = self.canvas.create_oval(canvas_x-3, canvas_y-3, canvas_x+3, canvas_y+3, fill="red")
+                text_id = self.canvas.create_text(canvas_x, canvas_y-10, text=f"({x},{y})", font=("Arial", 8))
+                self.point_ids.append((point_id, text_id))
             self.draw_line()
             self.calculate_properties()
 
@@ -436,6 +463,19 @@ class MathDemoStudio:
 
             # Don't clear canvas - preserve existing content
             self.points = [(x1, y1), (x2, y2)]
+            # Clear existing point IDs and recreate them
+            for point_id, text_id in self.point_ids:
+                self.canvas.delete(point_id)
+                self.canvas.delete(text_id)
+            self.point_ids = []
+            # Add new point IDs
+            for i, point in enumerate(self.points):
+                x, y = point
+                canvas_x = self.origin_x + x * 30
+                canvas_y = self.origin_y - y * 30
+                point_id = self.canvas.create_oval(canvas_x-3, canvas_y-3, canvas_x+3, canvas_y+3, fill="red")
+                text_id = self.canvas.create_text(canvas_x, canvas_y-10, text=f"({x},{y})", font=("Arial", 8))
+                self.point_ids.append((point_id, text_id))
             self.draw_line()
             self.calculate_properties()
 
@@ -446,6 +486,10 @@ class MathDemoStudio:
         if len(self.points) == 2:
             x1, y1 = self.points[0]
             x2, y2 = self.points[1]
+
+            # Calculate distance between points
+            distance = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+            self.distance_label.config(text=f"{distance:.2f}")
 
             # Calculate slope
             if x2 - x1 != 0:
@@ -472,6 +516,8 @@ class MathDemoStudio:
                     self.x_intercept_label.config(text="N/A (horizontal line)")
             else:
                 self.x_intercept_label.config(text="N/A")
+        else:
+            self.distance_label.config(text="N/A")
 
     def on_canvas_drag(self, event):
         if self.dragging_point is not None:
@@ -534,6 +580,19 @@ class MathDemoStudio:
         # Update line and equation
         self.update_line_and_calculations()
 
+    def set_scale(self):
+        try:
+            new_scale = int(self.scale_entry.get().strip())
+            if new_scale < 10 or new_scale > 50:
+                messagebox.showerror("Error", "Scale must be between 10 and 50")
+                return
+            self.scale = new_scale
+            # Redraw everything with new scale
+            self.clear_canvas()
+            messagebox.showinfo("Scale Updated", f"Scale set to {self.scale} pixels per unit")
+        except ValueError:
+            messagebox.showerror("Error", "Please enter a valid integer for scale")
+
     def toggle_grid_snap(self):
         self.grid_snap_enabled = not self.grid_snap_enabled
         status = "ON" if self.grid_snap_enabled else "OFF"
@@ -563,12 +622,17 @@ class MathDemoStudio:
             x1, y1 = self.points[0]
             x2, y2 = self.points[1]
 
+            # Calculate distance
+            distance = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+
             if x2 - x1 != 0:
                 slope = (y2 - y1) / (x2 - x1)
                 y_intercept = y1 - slope * x1
                 equation = f"y = {slope:.2f}x + {y_intercept:.2f}"
                 explanation = f"""
 Line Equation: {equation}
+
+Distance between points: √[({x2:.1f} - {x1:.1f})² + ({y2:.1f} - {y1:.1f})²] = {distance:.2f}
 
 This equation is in the form y = mx + b, where:
 - m (slope) = {slope:.2f} = rise/run = ({y2:.1f} - {y1:.1f}) / ({x2:.1f} - {x1:.1f})
@@ -581,13 +645,15 @@ The y-intercept (b) is highlighted because it's where the line crosses the y-axi
                 explanation = f"""
 Line Equation: {equation}
 
+Distance between points: √[({x2:.1f} - {x1:.1f})² + ({y2:.1f} - {y1:.1f})²] = {distance:.2f}
+
 This is a vertical line where x is always {x1:.1f}.
 Vertical lines don't have a y-intercept in the traditional sense.
                 """
         else:
             explanation = "Please draw a line first by placing two points."
 
-        messagebox.showinfo("Line Equation", explanation)
+        messagebox.showinfo("Line Equation & Distance", explanation)
 
     def clear_canvas(self):
         self.canvas.delete("all")
@@ -614,6 +680,7 @@ Math Demo Studio Help:
    - Slope (m): Change in y over change in x
    - Y-Intercept (b): Where the line crosses the y-axis
    - X-Intercept: Where the line crosses the x-axis
+   - Distance: Distance between the two points using distance formula
 
 Interactive Features:
 - Drag points: Click and drag red points to move them and adjust the line

@@ -8,64 +8,72 @@
 </head>
 <body>
     <div class="app-container">
-        <h1>Math Demo Studio - Interactive Coordinate Geometry</h1>
+        <h1>Math Demo Studio v2.0 - Interactive Coordinate Geometry</h1>
 
-        <!-- Control Panel -->
-        <div class="control-panel">
-            <button id="clear-canvas">Clear Canvas</button>
-            <button id="erase-last">Erase Last Point</button>
-            <button id="toggle-snap">Toggle Grid Snap</button>
-            <button id="show-equation">Show Equation</button>
-            <button id="help">Help</button>
-            <div class="equation-display">
-                <span>Current Equation:</span>
-                <span id="equation-text">N/A</span>
-            </div>
-        </div>
+        <div class="main-content">
+            <!-- Left Sidebar - Controls -->
+            <div class="sidebar">
+                <!-- Control Panel -->
+                <div class="control-panel">
+                    <button id="clear-canvas">Clear Canvas</button>
+                    <button id="erase-last">Erase Last Point</button>
+                    <button id="toggle-snap">Toggle Grid Snap</button>
+                    <button id="show-equation">Show Equation</button>
+                    <button id="help">Help</button>
+                    <div class="equation-display">
+                        <span>Current Equation:</span>
+                        <span id="equation-text">N/A</span>
+                    </div>
+                </div>
 
-        <!-- Canvas -->
-        <div class="canvas-container">
-            <canvas id="coordinate-canvas" width="800" height="500"></canvas>
-        </div>
+                <!-- Results Panel -->
+                <div class="results-panel">
+                    <h3>Calculations</h3>
+                    <div class="result-item">
+                        <label>Slope (m):</label>
+                        <span id="slope-value">N/A</span>
+                    </div>
+                    <div class="result-item">
+                        <label>Y-Intercept (b):</label>
+                        <span id="y-intercept-value">N/A</span>
+                    </div>
+                    <div class="result-item">
+                        <label>X-Intercept:</label>
+                        <span id="x-intercept-value">N/A</span>
+                    </div>
+                </div>
 
-        <!-- Results Panel -->
-        <div class="results-panel">
-            <div class="result-item">
-                <label>Slope (m):</label>
-                <span id="slope-value">N/A</span>
-            </div>
-            <div class="result-item">
-                <label>Y-Intercept (b):</label>
-                <span id="y-intercept-value">N/A</span>
-            </div>
-            <div class="result-item">
-                <label>X-Intercept:</label>
-                <span id="x-intercept-value">N/A</span>
-            </div>
-        </div>
+                <!-- Manual Input Panel -->
+                <div class="input-panel">
+                    <h3>Manual Point Input</h3>
+                    <div class="input-group">
+                        <label>Point 1 (x,y):</label>
+                        <input type="text" id="point1-input" placeholder="e.g., 1,2">
+                    </div>
+                    <div class="input-group">
+                        <label>Point 2 (x,y):</label>
+                        <input type="text" id="point2-input" placeholder="e.g., 3,4">
+                    </div>
+                    <button id="draw-from-points">Draw Line</button>
+                </div>
 
-        <!-- Manual Input Panel -->
-        <div class="input-panel">
-            <h3>Manual Point Input</h3>
-            <div class="input-group">
-                <label>Point 1 (x,y):</label>
-                <input type="text" id="point1-input" placeholder="e.g., 1,2">
+                <!-- Equation Input Panel -->
+                <div class="equation-panel">
+                    <h3>Equation Input</h3>
+                    <div class="input-group">
+                        <label>Equation (y = mx + b):</label>
+                        <input type="text" id="equation-input" placeholder="e.g., y = 2x + 1" value="y = 2x + 1">
+                    </div>
+                    <button id="draw-from-equation">Draw from Equation</button>
+                </div>
             </div>
-            <div class="input-group">
-                <label>Point 2 (x,y):</label>
-                <input type="text" id="point2-input" placeholder="e.g., 3,4">
-            </div>
-            <button id="draw-from-points">Draw Line</button>
-        </div>
 
-        <!-- Equation Input Panel -->
-        <div class="equation-panel">
-            <h3>Equation Input</h3>
-            <div class="input-group">
-                <label>Equation (y = mx + b):</label>
-                <input type="text" id="equation-input" placeholder="e.g., y = 2x + 1" value="y = 2x + 1">
+            <!-- Right Content - Canvas -->
+            <div class="canvas-area">
+                <div class="canvas-container">
+                    <canvas id="coordinate-canvas" width="800" height="600"></canvas>
+                </div>
             </div>
-            <button id="draw-from-equation">Draw from Equation</button>
         </div>
     </div>
 
