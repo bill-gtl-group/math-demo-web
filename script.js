@@ -1,9 +1,10 @@
 // Global variables
 let canvas, ctx;
-let points = [];
+let lines = []; // Array of line objects: {points: [[x1,y1], [x2,y2]], selected: bool}
+let selectedLineIndex = null;
 let gridSnapEnabled = false;
-let draggingPoint = null;
-let draggingLine = false;
+let draggingPoint = null; // [lineIndex, pointIndex]
+let draggingLine = null; // lineIndex
 let dragStart = null;
 
 // Canvas dimensions and scaling
@@ -85,6 +86,7 @@ function setupEventListeners() {
 
     // Button events
     document.getElementById('clear-canvas').addEventListener('click', clearCanvas);
+    document.getElementById('erase-selected').addEventListener('click', eraseSelected);
     document.getElementById('erase-last').addEventListener('click', eraseLastPoint);
     document.getElementById('toggle-snap').addEventListener('click', toggleGridSnap);
     document.getElementById('show-equation').addEventListener('click', showEquation);
@@ -103,30 +105,37 @@ function onCanvasMouseDown(e) {
     const mathX = (x - ORIGIN_X) / SCALE;
     const mathY = (ORIGIN_Y - y) / SCALE;
 
-    // Check if clicking on existing point for dragging
-    for (let i = 0; i < points.length; i++) {
-        const point = points[i];
-        const pointX = ORIGIN_X + point[0] * SCALE;
-        const pointY = ORIGIN_Y - point[1] * SCALE;
+    // Check if clicking on existing points for dragging
+    for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+        const line = lines[lineIdx];
+        for (let pointIdx = 0; pointIdx < line.points.length; pointIdx++) {
+            const point = line.points[pointIdx];
+            const pointX = ORIGIN_X + point[0] * SCALE;
+            const pointY = ORIGIN_Y - point[1] * SCALE;
 
-        if (Math.abs(x - pointX) < 10 && Math.abs(y - pointY) < 10) {
-            draggingPoint = i;
-            dragStart = { x, y };
-            return;
+            if (Math.abs(x - pointX) < 10 && Math.abs(y - pointY) < 10) {
+                draggingPoint = [lineIdx, pointIdx];
+                dragStart = { x, y };
+                return;
+            }
         }
     }
 
-    // Check if clicking on line for parallel move
-    if (points.length === 2) {
-        const distance = pointToLineDistance(x, y, points[0], points[1]);
-        if (distance < 10) {
-            draggingLine = true;
-            dragStart = { x, y };
-            return;
+    // Check if clicking on lines for selection or parallel move
+    for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+        const line = lines[lineIdx];
+        if (line.points.length === 2) {
+            const distance = pointToLineDistance(x, y, line.points[0], line.points[1]);
+            if (distance < 10) {
+                selectLine(lineIdx);
+                draggingLine = lineIdx;
+                dragStart = { x, y };
+                return;
+            }
         }
     }
 
-    // Add new point
+    // If no existing elements clicked, start drawing a new line
     let finalX = mathX;
     let finalY = mathY;
 
@@ -139,13 +148,13 @@ function onCanvasMouseDown(e) {
         finalY = Math.round(mathY * 10) / 10;
     }
 
-    points.push([finalX, finalY]);
+    // Create new line with first point
+    const newLine = {
+        points: [[finalX, finalY]],
+        selected: false
+    };
 
-    if (points.length === 2) {
-        drawLine();
-        calculateProperties();
-    }
-
+    lines.push(newLine);
     drawCoordinatePlane();
 }
 
@@ -168,9 +177,15 @@ function onCanvasMouseMove(e) {
             mathY = Math.round(mathY * 10) / 10;
         }
 
-        points[draggingPoint] = [mathX, mathY];
-        updateLineAndCalculations();
-    } else if (draggingLine) {
+        const [lineIdx, pointIdx] = draggingPoint;
+        lines[lineIdx].points[pointIdx] = [mathX, mathY];
+        drawCoordinatePlane();
+
+        // Update calculations if this line is selected
+        if (selectedLineIndex === lineIdx && lines[lineIdx].points.length === 2) {
+            calculatePropertiesForLine(lineIdx);
+        }
+    } else if (draggingLine !== null) {
         const rect = canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -178,13 +193,15 @@ function onCanvasMouseMove(e) {
         const dx = (x - dragStart.x) / SCALE;
         const dy = (dragStart.y - y) / SCALE;
 
-        points[0][0] += dx;
-        points[0][1] += dy;
-        points[1][0] += dx;
-        points[1][1] += dy;
+        const line = lines[draggingLine];
+        line.points[0][0] += dx;
+        line.points[0][1] += dy;
+        line.points[1][0] += dx;
+        line.points[1][1] += dy;
 
         dragStart = { x, y };
-        updateDisplay();
+        drawCoordinatePlane();
+        calculatePropertiesForLine(draggingLine);
     }
 }
 
@@ -258,45 +275,41 @@ function drawCoordinatePlane() {
     ctx.fillText('y', ORIGIN_X + 10, 15);
     ctx.fillText('(0,0)', ORIGIN_X - 15, ORIGIN_Y + 15);
 
-    // Draw points
-    ctx.fillStyle = '#ff0000';
-    points.forEach(point => {
-        const x = ORIGIN_X + point[0] * SCALE;
-        const y = ORIGIN_Y - point[1] * SCALE;
-
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, 2 * Math.PI);
-        ctx.fill();
-
-        ctx.fillStyle = '#000';
-        ctx.font = '10px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText(`(${point[0]},${point[1]})`, x, y - 8);
+    // Draw all lines and their points
+    lines.forEach((line, lineIndex) => {
+        // Draw points
         ctx.fillStyle = '#ff0000';
+        line.points.forEach(point => {
+            const x = ORIGIN_X + point[0] * SCALE;
+            const y = ORIGIN_Y - point[1] * SCALE;
+
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, 2 * Math.PI);
+            ctx.fill();
+
+            ctx.fillStyle = '#000';
+            ctx.font = '10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(`(${point[0].toFixed(1)},${point[1].toFixed(1)})`, x, y - 8);
+            ctx.fillStyle = '#ff0000';
+        });
+
+        // Draw line if we have 2 points
+        if (line.points.length === 2) {
+            const x1 = ORIGIN_X + line.points[0][0] * SCALE;
+            const y1 = ORIGIN_Y - line.points[0][1] * SCALE;
+            const x2 = ORIGIN_X + line.points[1][0] * SCALE;
+            const y2 = ORIGIN_Y - line.points[1][1] * SCALE;
+
+            // Use different color for selected line
+            ctx.strokeStyle = line.selected ? '#ff0000' : '#0000ff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        }
     });
-
-    // Draw line if we have 2 points
-    if (points.length === 2) {
-        drawLine();
-    }
-}
-
-function drawLine() {
-    if (points.length === 2) {
-        const x1 = ORIGIN_X + points[0][0] * SCALE;
-        const y1 = ORIGIN_Y - points[0][1] * SCALE;
-        const x2 = ORIGIN_X + points[1][0] * SCALE;
-        const y2 = ORIGIN_Y - points[1][1] * SCALE;
-
-        ctx.strokeStyle = '#0000ff';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-
-        updateEquationDisplay();
-    }
 }
 
 // Utility functions
@@ -312,16 +325,51 @@ function pointToLineDistance(px, py, p1, p2) {
     return denominator > 0 ? numerator / denominator : 0;
 }
 
+// Selection and erase functions
+function selectLine(lineIndex) {
+    // Deselect all lines first
+    lines.forEach(line => line.selected = false);
+
+    // Select the specified line
+    if (lineIndex < lines.length) {
+        lines[lineIndex].selected = true;
+        selectedLineIndex = lineIndex;
+
+        // Update display colors
+        drawCoordinatePlane();
+
+        // Update calculations for selected line
+        if (lines[lineIndex].points.length === 2) {
+            calculatePropertiesForLine(lineIndex);
+        }
+    }
+}
+
+function eraseSelected() {
+    if (selectedLineIndex !== null && selectedLineIndex < lines.length) {
+        lines.splice(selectedLineIndex, 1);
+        selectedLineIndex = null;
+        drawCoordinatePlane();
+        updateCalculationsDisplay();
+    }
+}
+
 // Button handlers
 function clearCanvas() {
-    points = [];
+    lines = [];
+    selectedLineIndex = null;
     drawCoordinatePlane();
     updateDisplays();
 }
 
 function eraseLastPoint() {
-    if (points.length > 0) {
-        points.pop();
+    if (lines.length > 0) {
+        const lastLine = lines[lines.length - 1];
+        if (lastLine.points.length > 1) {
+            lastLine.points.pop();
+        } else {
+            lines.pop();
+        }
         drawCoordinatePlane();
         updateDisplays();
     }
@@ -334,9 +382,10 @@ function toggleGridSnap() {
 }
 
 function showEquation() {
-    if (points.length === 2) {
-        const x1 = points[0][0], y1 = points[0][1];
-        const x2 = points[1][0], y2 = points[1][1];
+    if (selectedLineIndex !== null && lines[selectedLineIndex].points.length === 2) {
+        const line = lines[selectedLineIndex];
+        const x1 = line.points[0][0], y1 = line.points[0][1];
+        const x2 = line.points[1][0], y2 = line.points[1][1];
 
         let equation, explanation;
         if (x2 - x1 !== 0) {
@@ -364,7 +413,7 @@ Vertical lines don't have a y-intercept in the traditional sense.
 
         alert(explanation.trim());
     } else {
-        alert('Please draw a line first by placing two points.');
+        alert('Please select a line first by clicking on it.');
     }
 }
 
@@ -423,9 +472,15 @@ function drawLineFromPoints() {
             throw new Error('Invalid format');
         }
 
-        points = [p1, p2];
-        drawCoordinatePlane();
-        calculateProperties();
+        // Create new line object
+        const newLine = {
+            points: [p1, p2],
+            selected: false
+        };
+
+        lines.push(newLine);
+        selectLine(lines.length - 1);
+
     } catch (e) {
         alert('Invalid point format. Use x,y (e.g., 1,2)');
     }
@@ -449,9 +504,12 @@ function drawLineFromEquation() {
             if (eqPart.includes('x = ')) {
                 // Vertical line
                 const xVal = safeEval(eqPart.substring(4));
-                points = [[xVal, -5], [xVal, 5]];
-                drawCoordinatePlane();
-                calculateProperties();
+                const newLine = {
+                    points: [[xVal, -5], [xVal, 5]],
+                    selected: false
+                };
+                lines.push(newLine);
+                selectLine(lines.length - 1);
                 return;
             }
 
@@ -474,9 +532,13 @@ function drawLineFromEquation() {
         const y1 = slope * x1 + intercept;
         const y2 = slope * x2 + intercept;
 
-        points = [[x1, y1], [x2, y2]];
-        drawCoordinatePlane();
-        calculateProperties();
+        const newLine = {
+            points: [[x1, y1], [x2, y2]],
+            selected: false
+        };
+
+        lines.push(newLine);
+        selectLine(lines.length - 1);
 
     } catch (e) {
         alert(`Invalid equation format. Error: ${e.message}`);
@@ -531,6 +593,63 @@ function updateEquationDisplay() {
         }
     } else {
         equationText.textContent = 'N/A';
+    }
+}
+
+function calculatePropertiesForLine(lineIndex) {
+    const line = lines[lineIndex];
+    if (line.points.length === 2) {
+        const x1 = line.points[0][0], y1 = line.points[0][1];
+        const x2 = line.points[1][0], y2 = line.points[1][1];
+
+        // Calculate slope
+        if (x2 - x1 !== 0) {
+            const slope = (y2 - y1) / (x2 - x1);
+            document.getElementById('slope-value').textContent = slope.toFixed(2);
+        } else {
+            document.getElementById('slope-value').textContent = 'undefined (vertical line)';
+        }
+
+        // Calculate y-intercept
+        if (x2 - x1 !== 0) {
+            const slope = (y2 - y1) / (x2 - x1);
+            const yIntercept = y1 - slope * x1;
+            document.getElementById('y-intercept-value').textContent = yIntercept.toFixed(2);
+        } else {
+            document.getElementById('y-intercept-value').textContent = 'N/A (vertical line)';
+        }
+
+        // Calculate x-intercept
+        if (y2 - y1 !== 0 && x2 - x1 !== 0) {
+            const slope = (y2 - y1) / (x2 - x1);
+            if (slope !== 0) {
+                const xIntercept = -y1 / slope + x1;
+                document.getElementById('x-intercept-value').textContent = xIntercept.toFixed(2);
+            } else {
+                document.getElementById('x-intercept-value').textContent = 'N/A (horizontal line)';
+            }
+        } else {
+            document.getElementById('x-intercept-value').textContent = 'N/A';
+        }
+
+        // Update equation display
+        if (x2 - x1 !== 0) {
+            const slope = (y2 - y1) / (x2 - x1);
+            const yIntercept = y1 - slope * x1;
+            document.getElementById('equation-text').textContent = `y = ${slope.toFixed(2)}x + ${yIntercept.toFixed(2)}`;
+        } else {
+            document.getElementById('equation-text').textContent = `x = ${x1.toFixed(1)}`;
+        }
+    }
+}
+
+function updateCalculationsDisplay() {
+    if (selectedLineIndex === null) {
+        document.getElementById('equation-text').textContent = 'N/A';
+        document.getElementById('slope-value').textContent = 'N/A';
+        document.getElementById('y-intercept-value').textContent = 'N/A';
+        document.getElementById('x-intercept-value').textContent = 'N/A';
+        document.getElementById('distance-value').textContent = 'N/A';
     }
 }
 

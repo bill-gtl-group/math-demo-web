@@ -16,13 +16,12 @@ class MathDemoStudio:
         # Scale (pixels per unit)
         self.scale = 10  # Default scale
 
-        # Points for line drawing
-        self.points = []
-        self.point_ids = []
-        self.line_id = None
-        self.equation_id = None
-        self.dragging_point = None
-        self.dragging_line = False
+        # Lines data structure: list of line objects
+        # Each line: {points: [(x1,y1), (x2,y2)], point_ids: [(id1, text_id1), (id2, text_id2)], line_id: canvas_id, selected: bool}
+        self.lines = []
+        self.selected_line_index = None
+        self.dragging_point = None  # (line_index, point_index)
+        self.dragging_line = None  # line_index
         self.drag_start = None
         self.grid_snap_enabled = False
 
@@ -39,6 +38,7 @@ class MathDemoStudio:
 
         # Buttons
         tk.Button(control_frame, text="Clear Canvas", command=self.clear_canvas).pack(side=tk.LEFT, padx=5)
+        tk.Button(control_frame, text="Erase Selected", command=self.erase_selected).pack(side=tk.LEFT, padx=5)
         tk.Button(control_frame, text="Erase Last Point", command=self.erase_last_point).pack(side=tk.LEFT, padx=5)
         tk.Button(control_frame, text="Toggle Grid Snap", command=self.toggle_grid_snap).pack(side=tk.LEFT, padx=5)
         tk.Button(control_frame, text="Show Equation", command=self.show_equation).pack(side=tk.LEFT, padx=5)
@@ -134,34 +134,38 @@ class MathDemoStudio:
         self.canvas.create_text(self.origin_x - 10, self.origin_y + 10, text="(0,0)", font=("Arial", 8))
 
     def on_canvas_click(self, event):
-        # Check if clicking on existing point for dragging
-        for i, point in enumerate(self.points):
-            canvas_x = self.origin_x + point[0] * 30
-            canvas_y = self.origin_y - point[1] * 30
-            if abs(event.x - canvas_x) < 10 and abs(event.y - canvas_y) < 10:
-                self.dragging_point = i
-                self.drag_start = (event.x, event.y)
-                return
+        # Check if clicking on existing points for dragging or selection
+        for line_idx, line in enumerate(self.lines):
+            for point_idx, point in enumerate(line['points']):
+                canvas_x = self.origin_x + point[0] * 30
+                canvas_y = self.origin_y - point[1] * 30
+                if abs(event.x - canvas_x) < 10 and abs(event.y - canvas_y) < 10:
+                    # Start dragging this point
+                    self.dragging_point = (line_idx, point_idx)
+                    self.drag_start = (event.x, event.y)
+                    return
 
-        # Check if clicking on line for parallel move
-        if len(self.points) == 2 and self.line_id:
-            # Calculate distance from point to line
-            x1, y1 = self.points[0]
-            x2, y2 = self.points[1]
-            canvas_x1 = self.origin_x + x1 * 30
-            canvas_y1 = self.origin_y - y1 * 30
-            canvas_x2 = self.origin_x + x2 * 30
-            canvas_y2 = self.origin_y - y2 * 30
+        # Check if clicking on lines for selection or parallel move
+        for line_idx, line in enumerate(self.lines):
+            if len(line['points']) == 2:
+                x1, y1 = line['points'][0]
+                x2, y2 = line['points'][1]
+                canvas_x1 = self.origin_x + x1 * 30
+                canvas_y1 = self.origin_y - y1 * 30
+                canvas_x2 = self.origin_x + x2 * 30
+                canvas_y2 = self.origin_y - y2 * 30
 
-            # Distance from point to line formula
-            numerator = abs((canvas_y2 - canvas_y1) * event.x - (canvas_x2 - canvas_x1) * event.y + canvas_x2 * canvas_y1 - canvas_y2 * canvas_x1)
-            denominator = ((canvas_y2 - canvas_y1)**2 + (canvas_x2 - canvas_x1)**2)**0.5
-            if denominator > 0 and numerator / denominator < 10:
-                self.dragging_line = True
-                self.drag_start = (event.x, event.y)
-                return
+                # Distance from point to line formula
+                numerator = abs((canvas_y2 - canvas_y1) * event.x - (canvas_x2 - canvas_x1) * event.y + canvas_x2 * canvas_y1 - canvas_y2 * canvas_x1)
+                denominator = ((canvas_y2 - canvas_y1)**2 + (canvas_x2 - canvas_x1)**2)**0.5
+                if denominator > 0 and numerator / denominator < 10:
+                    # Select this line
+                    self.select_line(line_idx)
+                    self.dragging_line = line_idx
+                    self.drag_start = (event.x, event.y)
+                    return
 
-        # Otherwise, add new point
+        # If no existing elements clicked, start drawing a new line
         # Convert canvas coordinates to mathematical coordinates
         x = (event.x - self.origin_x) / 30
         y = (self.origin_y - event.y) / 30
@@ -175,18 +179,22 @@ class MathDemoStudio:
             x = round(x, 1)
             y = round(y, 1)
 
-        self.points.append((x, y))
+        # Create new line with first point
+        new_line = {
+            'points': [(x, y)],
+            'point_ids': [],
+            'line_id': None,
+            'selected': False
+        }
 
         # Draw point
         canvas_x = event.x
         canvas_y = event.y
         point_id = self.canvas.create_oval(canvas_x-3, canvas_y-3, canvas_x+3, canvas_y+3, fill="red")
         text_id = self.canvas.create_text(canvas_x, canvas_y-10, text=f"({x},{y})", font=("Arial", 8))
-        self.point_ids.append((point_id, text_id))
+        new_line['point_ids'].append((point_id, text_id))
 
-        if len(self.points) == 2:
-            self.draw_line()
-            self.calculate_properties()
+        self.lines.append(new_line)
 
     def draw_line(self):
         if len(self.points) == 2:
@@ -239,23 +247,37 @@ class MathDemoStudio:
                 messagebox.showerror("Error", "Please enter points as x,y")
                 return
 
-            # Don't clear canvas - preserve existing content
-            self.points = [p1, p2]
-            # Clear existing point IDs and recreate them
-            for point_id, text_id in self.point_ids:
-                self.canvas.delete(point_id)
-                self.canvas.delete(text_id)
-            self.point_ids = []
-            # Add new point IDs
-            for i, point in enumerate(self.points):
+            # Create new line object
+            new_line = {
+                'points': [p1, p2],
+                'point_ids': [],
+                'line_id': None,
+                'selected': False
+            }
+
+            # Add point IDs
+            for i, point in enumerate(new_line['points']):
                 x, y = point
                 canvas_x = self.origin_x + x * 30
                 canvas_y = self.origin_y - y * 30
                 point_id = self.canvas.create_oval(canvas_x-3, canvas_y-3, canvas_x+3, canvas_y+3, fill="red")
                 text_id = self.canvas.create_text(canvas_x, canvas_y-10, text=f"({x},{y})", font=("Arial", 8))
-                self.point_ids.append((point_id, text_id))
-            self.draw_line()
-            self.calculate_properties()
+                new_line['point_ids'].append((point_id, text_id))
+
+            # Draw the line
+            x1, y1 = p1
+            x2, y2 = p2
+            canvas_x1 = self.origin_x + x1 * 30
+            canvas_y1 = self.origin_y - y1 * 30
+            canvas_x2 = self.origin_x + x2 * 30
+            canvas_y2 = self.origin_y - y2 * 30
+            new_line['line_id'] = self.canvas.create_line(canvas_x1, canvas_y1, canvas_x2, canvas_y2, fill="blue", width=3)
+
+            # Add to lines list
+            self.lines.append(new_line)
+
+            # Select the new line
+            self.select_line(len(self.lines) - 1)
 
         except ValueError:
             messagebox.showerror("Error", "Invalid point format. Use x,y")
@@ -461,23 +483,35 @@ class MathDemoStudio:
             y1 = slope * x1 + intercept
             y2 = slope * x2 + intercept
 
-            # Don't clear canvas - preserve existing content
-            self.points = [(x1, y1), (x2, y2)]
-            # Clear existing point IDs and recreate them
-            for point_id, text_id in self.point_ids:
-                self.canvas.delete(point_id)
-                self.canvas.delete(text_id)
-            self.point_ids = []
-            # Add new point IDs
-            for i, point in enumerate(self.points):
+            # Create new line object
+            new_line = {
+                'points': [(x1, y1), (x2, y2)],
+                'point_ids': [],
+                'line_id': None,
+                'selected': False
+            }
+
+            # Add point IDs
+            for i, point in enumerate(new_line['points']):
                 x, y = point
                 canvas_x = self.origin_x + x * 30
                 canvas_y = self.origin_y - y * 30
                 point_id = self.canvas.create_oval(canvas_x-3, canvas_y-3, canvas_x+3, canvas_y+3, fill="red")
                 text_id = self.canvas.create_text(canvas_x, canvas_y-10, text=f"({x},{y})", font=("Arial", 8))
-                self.point_ids.append((point_id, text_id))
-            self.draw_line()
-            self.calculate_properties()
+                new_line['point_ids'].append((point_id, text_id))
+
+            # Draw the line
+            canvas_x1 = self.origin_x + x1 * 30
+            canvas_y1 = self.origin_y - y1 * 30
+            canvas_x2 = self.origin_x + x2 * 30
+            canvas_y2 = self.origin_y - y2 * 30
+            new_line['line_id'] = self.canvas.create_line(canvas_x1, canvas_y1, canvas_x2, canvas_y2, fill="blue", width=3)
+
+            # Add to lines list
+            self.lines.append(new_line)
+
+            # Select the new line
+            self.select_line(len(self.lines) - 1)
 
         except Exception as e:
             messagebox.showerror("Error", f"Invalid equation format.\nExamples:\ny = 2x + 1\n2y = 2x + 1\ny - x = 0.5\n3y + 2x = 6\nError: {str(e)}")
@@ -521,39 +555,52 @@ class MathDemoStudio:
 
     def on_canvas_drag(self, event):
         if self.dragging_point is not None:
+            line_idx, point_idx = self.dragging_point
+
             # Update point position
             x = (event.x - self.origin_x) / 30
             y = (self.origin_y - event.y) / 30
-            x = round(x, 1)
-            y = round(y, 1)
 
-            self.points[self.dragging_point] = (x, y)
+            # Apply grid snapping if enabled
+            if self.grid_snap_enabled:
+                x = round(x * 2) / 2  # Snap to nearest 0.5
+                y = round(y * 2) / 2  # Snap to nearest 0.5
+            else:
+                x = round(x, 1)
+                y = round(y, 1)
+
+            # Update point in the line
+            self.lines[line_idx]['points'][point_idx] = (x, y)
 
             # Update point display
             canvas_x = self.origin_x + x * 30
             canvas_y = self.origin_y - y * 30
-            point_id, text_id = self.point_ids[self.dragging_point]
+            point_id, text_id = self.lines[line_idx]['point_ids'][point_idx]
             self.canvas.coords(point_id, canvas_x-3, canvas_y-3, canvas_x+3, canvas_y+3)
             self.canvas.coords(text_id, canvas_x, canvas_y-10)
             self.canvas.itemconfig(text_id, text=f"({x},{y})")
 
             # Update line and calculations
-            self.update_line_and_calculations()
+            self.redraw_all_lines()
+            if self.selected_line_index == line_idx:
+                self.calculate_properties_for_line(line_idx)
 
-        elif self.dragging_line:
+        elif self.dragging_line is not None:
             # Calculate translation
             dx = (event.x - self.drag_start[0]) / 30
             dy = (self.drag_start[1] - event.y) / 30
 
-            # Move both points
-            self.points[0] = (self.points[0][0] + dx, self.points[0][1] + dy)
-            self.points[1] = (self.points[1][0] + dx, self.points[1][1] + dy)
+            # Move both points of the selected line
+            line = self.lines[self.dragging_line]
+            line['points'][0] = (line['points'][0][0] + dx, line['points'][0][1] + dy)
+            line['points'][1] = (line['points'][1][0] + dx, line['points'][1][1] + dy)
 
             # Update drag start
             self.drag_start = (event.x, event.y)
 
             # Update display
-            self.update_display()
+            self.redraw_all_lines()
+            self.calculate_properties_for_line(self.dragging_line)
 
     def on_canvas_release(self, event):
         self.dragging_point = None
@@ -592,6 +639,117 @@ class MathDemoStudio:
             messagebox.showinfo("Scale Updated", f"Scale set to {self.scale} pixels per unit")
         except ValueError:
             messagebox.showerror("Error", "Please enter a valid integer for scale")
+
+    def select_line(self, line_index):
+        # Deselect all lines first
+        for line in self.lines:
+            line['selected'] = False
+
+        # Select the specified line
+        if line_index < len(self.lines):
+            self.lines[line_index]['selected'] = True
+            self.selected_line_index = line_index
+
+            # Update display colors
+            self.redraw_all_lines()
+
+            # Update calculations for selected line
+            if len(self.lines[line_index]['points']) == 2:
+                self.calculate_properties_for_line(line_index)
+
+    def erase_selected(self):
+        if self.selected_line_index is not None and self.selected_line_index < len(self.lines):
+            line = self.lines[self.selected_line_index]
+
+            # Delete canvas elements
+            for point_id, text_id in line['point_ids']:
+                self.canvas.delete(point_id)
+                self.canvas.delete(text_id)
+            if line['line_id']:
+                self.canvas.delete(line['line_id'])
+
+            # Remove from lines list
+            self.lines.pop(self.selected_line_index)
+
+            # Reset selection
+            self.selected_line_index = None
+
+            # Update equation display
+            self.equation_display.config(text="N/A")
+            self.update_calculations_display()
+
+    def redraw_all_lines(self):
+        # Clear all lines and redraw them with correct colors
+        for line in self.lines:
+            if line['line_id']:
+                self.canvas.delete(line['line_id'])
+
+        for line in self.lines:
+            if len(line['points']) == 2:
+                x1, y1 = line['points'][0]
+                x2, y2 = line['points'][1]
+
+                canvas_x1 = self.origin_x + x1 * 30
+                canvas_y1 = self.origin_y - y1 * 30
+                canvas_x2 = self.origin_x + x2 * 30
+                canvas_y2 = self.origin_y - y2 * 30
+
+                # Use different color for selected line
+                color = "red" if line['selected'] else "blue"
+                line['line_id'] = self.canvas.create_line(canvas_x1, canvas_y1, canvas_x2, canvas_y2, fill=color, width=3)
+
+    def calculate_properties_for_line(self, line_index):
+        line = self.lines[line_index]
+        if len(line['points']) == 2:
+            x1, y1 = line['points'][0]
+            x2, y2 = line['points'][1]
+
+            # Calculate distance between points
+            distance = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+            self.distance_label.config(text=f"{distance:.2f}")
+
+            # Calculate slope
+            if x2 - x1 != 0:
+                slope = (y2 - y1) / (x2 - x1)
+                self.slope_label.config(text=f"{slope:.2f}")
+            else:
+                self.slope_label.config(text="undefined (vertical line)")
+
+            # Calculate y-intercept (b in y = mx + b)
+            if x2 - x1 != 0:
+                slope = (y2 - y1) / (x2 - x1)
+                y_intercept = y1 - slope * x1
+                self.y_intercept_label.config(text=f"{y_intercept:.2f}")
+            else:
+                self.y_intercept_label.config(text="N/A (vertical line)")
+
+            # Calculate x-intercept
+            if y2 - y1 != 0 and x2 - x1 != 0:
+                slope = (y2 - y1) / (x2 - x1)
+                if slope != 0:
+                    x_intercept = -y1 / slope + x1
+                    self.x_intercept_label.config(text=f"{x_intercept:.2f}")
+                else:
+                    self.x_intercept_label.config(text="N/A (horizontal line)")
+            else:
+                self.x_intercept_label.config(text="N/A")
+
+            # Update equation display
+            if x2 - x1 != 0:
+                slope = (y2 - y1) / (x2 - x1)
+                y_intercept = y1 - slope * x1
+                equation = f"y = {slope:.2f}x + {y_intercept:.2f}"
+            else:
+                equation = f"x = {x1:.1f}"
+            self.equation_display.config(text=equation)
+
+    def update_calculations_display(self):
+        if self.selected_line_index is None:
+            self.equation_display.config(text="N/A")
+            self.slope_label.config(text="N/A")
+            self.y_intercept_label.config(text="N/A")
+            self.x_intercept_label.config(text="N/A")
+            self.distance_label.config(text="N/A")
 
     def toggle_grid_snap(self):
         self.grid_snap_enabled = not self.grid_snap_enabled
@@ -656,17 +814,31 @@ Vertical lines don't have a y-intercept in the traditional sense.
         messagebox.showinfo("Line Equation & Distance", explanation)
 
     def clear_canvas(self):
-        self.canvas.delete("all")
-        self.points = []
-        self.point_ids = []
-        self.line_id = None
-        self.equation_id = None
+        # Delete all canvas elements for lines
+        for line in self.lines:
+            for point_id, text_id in line['point_ids']:
+                self.canvas.delete(point_id)
+                self.canvas.delete(text_id)
+            if line['line_id']:
+                self.canvas.delete(line['line_id'])
+
+        # Reset data structures
+        self.lines = []
+        self.selected_line_index = None
+        self.dragging_point = None
+        self.dragging_line = None
+        self.drag_start = None
+
+        # Reset displays
         self.equation_display.config(text="N/A")
         self.slope_label.config(text="N/A")
         self.y_intercept_label.config(text="N/A")
         self.x_intercept_label.config(text="N/A")
+        self.distance_label.config(text="N/A")
         self.point1_entry.delete(0, tk.END)
         self.point2_entry.delete(0, tk.END)
+
+        # Redraw coordinate plane
         self.draw_coordinate_plane()
 
     def show_help(self):
